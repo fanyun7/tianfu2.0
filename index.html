@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>天赋能力测试问卷 (最终完整版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    
+    <style>
+        /* ==================== CSS 样式 ==================== */
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 600px; 
+            margin: 0 auto;
+            background: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+        h1, h2, h3 {
+            text-align: center;
+            color: #5d3f6a;
+        }
+        
+        /* --- 问卷页/进度条样式 --- */
+        #progress-wrap { margin-bottom: 25px; text-align: center; }
+        #progress-text { font-weight: bold; display: block; margin-bottom: 8px; }
+        #progressBar { width: 100%; height: 10px; background: #e0e0e0; border-radius: 5px; overflow: hidden; }
+        #progressBar div { height: 100%; width: 0%; background: #5d3f6a; transition: width 0.3s ease-in-out; }
+        .question-page { border: 1px solid #ddd; padding: 20px; border-radius: 8px; background: #f9f9f9; }
+        .question-page h2 { font-size: 1.1em; margin-bottom: 20px; }
+        .question-block p { font-weight: bold; font-size: 1.2em; margin-top: 0; color: #333; min-height: 50px; }
+        .options label { display: block; margin: 10px 0; cursor: pointer; padding: 12px 15px; border-radius: 8px; transition: all 0.2s; border: 1px solid #ccc; background-color: #fff; color: #333; }
+        .options label:hover { background-color: #e0e0e0; }
+        .options input[type="radio"] { display: none; }
+        .options label.selected { background-color: #5d3f6a; border-color: #5d3f6a; color: white; }
+        .options label.selected span { color: white !important; font-weight: bold; }
+        .options label span { display: block; }
+        button { padding: 10px 20px; background-color: #5d3f6a; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 15px; transition: background-color 0.3s; }
+        button:hover { background-color: #795293; }
+        
+        /* --- 结果页样式 --- */
+        .chart-container { width: 80%; max-width: 500px; margin: 20px auto; }
+        #summaryBlock { text-align: center; font-size: 1.2em; margin: 30px 0; padding: 15px; background: #e6f7ff; border-radius: 8px; border-left: 5px solid #5d3f6a; }
+        #summaryBlock b { color: #5d3f6a; }
+        .top-talents-badges { text-align: center; margin-bottom: 25px; }
+        .badges-row { margin-top: 15px; }
+        .talent-badge { display: inline-block; background-color: #f7f0ff; color: #5d3f6a; padding: 8px 15px; margin: 5px; border-radius: 20px; font-weight: bold; border: 1px solid #5d3f6a; }
+
+        /* 深度分析卡片样式 */
+        .analysis-card { border-radius: 8px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05); }
+        .analysis-card h4 { color: #2c3e50; margin-top: 0; text-align: left; font-size: 1.1em; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .analysis-card.strong { background-color: #e8f9e8; border-left: 5px solid #2ecc71; }
+        .analysis-card.weak { background-color: #fff4f4; border-left: 5px solid #e74c3c; }
+        .analysis-card ul { padding-left: 20px; margin-top: 5px; }
+        .analysis-card ul li { margin-bottom: 5px; font-size: 0.95em; }
+        
+        /* 职业建议/弱势提示样式 */
+        .career-advice-section h3 { font-size: 1.3em; margin-top: 0; text-align: left; }
+        .career-advice-section { padding: 20px 0; }
+        .career-advice-section p b { color: #5d3f6a; }
+        .career-advice-section .advice-box { border: 1px dashed #ccc; border-radius: 8px; padding: 15px; margin-top: 15px; }
+        .career-advice-section .weak-advice { padding: 15px; background-color: #fff0f0; border-radius: 8px; margin-top: 20px; }
+        .score-details-section { margin-top: 40px; }
+        .talent-row { display: flex; align-items: center; margin-bottom: 15px; font-size: 15px; border-bottom: 1px dashed #eee; padding-bottom: 10px; }
+        .talent-name { width: 140px; font-weight: bold; }
+        .talent-score { width: 50px; text-align: right; margin-right: 15px; }
+        .progress-bar-wrap { flex-grow: 1; height: 12px; background-color: #f0f0f0; border-radius: 6px; overflow: hidden; }
+        .progress-bar-inner { height: 100%; background-color: #5d3f6a; transition: width 0.5s ease; }
+        .talent-level { width: 80px; text-align: right; margin-left: 15px; color: #5d3f6a; }
+
+    </style>
+</head>
+<body>
+
+<div class="container" id="mainContainer">
+</div>
+
+<script>
+    // ==================== 1. 全局数据配置 ====================
+    const INTELLIGENCES = [
+        { key: 'language', name: 'A. 语言', maxScore: 30, color: '#9B59B6' },
+        { key: 'logic_math', name: 'B. 逻辑-算数', maxScore: 30, color: '#3498DB' },
+        { key: 'spatial', name: 'C. 空间', maxScore: 30, color: '#1ABC9C' },
+        { key: 'intrapersonal', name: 'D. 内省', maxScore: 30, color: '#2ECC71' },
+        { key: 'interpersonal', name: 'E. 人际', maxScore: 30, color: '#F1C40F' },
+        { key: 'body_kine', name: 'F. 身体-动觉', maxScore: 30, color: '#E67E22' },
+        { key: 'music', name: 'G. 音乐', maxScore: 30, color: '#E74C3C' },
+        { key: 'nature', name: 'H. 自然', maxScore: 30, color: '#7F8C8D' },
+        { key: 'creative', name: 'I. 创造', maxScore: 30, color: '#34495E' },
+        { key: 'aesthetic', name: 'J. 美学', maxScore: 30, color: '#A9A9A9' }
+    ];
+
+    const QUIZ_QUESTIONS = [
+        { id: 1, text: "在社交媒体上发布动态或写邮件时，我会认真推敲用词，确保表达准确且有感染力。", intelligenceKey: 'language' },{ id: 2, text: "当我读到一句优美的诗句或比喻时，我会停下来细细品味，并感到兴奋。", intelligenceKey: 'language' },{ id: 3, text: "我能很快抓住别人说话时的口音、语调特点，并偶尔能模仿得惟妙惟肖。", intelligenceKey: 'language' },{ id: 4, text: "如果有人说错了成语或词语，我总是第一个察觉到。", intelligenceKey: 'language' },{ id: 5, text: "面对一个复杂的问题，我更倾向于通过写下来（例如，日记、文章）来理清思路。", intelligenceKey: 'language' },{ id: 6, text: "我喜欢给自己或周围的事物起昵称或创造新的词语。", intelligenceKey: 'language' },
+        { id: 7, text: "在玩密室逃脱、数独或益智游戏时，我最享受找出隐藏规律和破解机制的瞬间。", intelligenceKey: 'logic_math' },{ id: 8, text: "当我看到一个复杂系统（例如，一个商业模式或一台机器）时，我总是试图在脑海中将其拆解成基本原理。", intelligenceKey: 'logic_math' },{ id: 9, text: "如果我的朋友在辩论中提出一个观点，我总能立即找出其中逻辑不严谨的地方。", intelligenceKey: 'logic_math' },{ id: 10, text: "我喜欢用电子表格或图表来追踪、分析和预测自己的支出、运动数据或作息规律。", intelligenceKey: 'logic_math' },{ id: 11, text: "面对一个陌生的问题，我倾向于从最基本的假设开始，一步步进行推理。", intelligenceKey: 'logic_math' },{ id: 12, text: "在下棋或玩策略类游戏时，我能提前预见对手的几步行动。", intelligenceKey: 'logic_math' },
+        { id: 13, text: "我能轻松地在脑海中想象并重新排列房间里的家具摆设。", intelligenceKey: 'spatial' },{ id: 14, text: "我看过一个地方的照片后，即使没去过，我也能在大脑中构建出相对准确的路线。", intelligenceKey: 'spatial' },{ id: 15, text: "当我在电影院看 3D 电影或在商场里看楼层图时，我能迅速理解它们在真实世界中的对应关系。", intelligenceKey: 'spatial' },{ id: 16, text: "我喜欢动手组装模型、搭建沙盘或设计建筑草图。", intelligenceKey: 'spatial' },{ id: 17, text: "我在开车或骑行时，能很好地判断车距和拐弯的角度。", intelligenceKey: 'spatial' },{ id: 18, text: "即使物体被翻转或部分遮挡，我也能立即认出它是什么。", intelligenceKey: 'spatial' },
+        { id: 19, text: "我清楚地知道，在什么情况下我会感到压力、快乐或沮丧，并能提前应对。", intelligenceKey: 'intrapersonal' },{ id: 20, text: "我常常问自己一些深刻的问题：'我做这件事真正的目的是什么？'或'我的价值观是什么？'", intelligenceKey: 'intrapersonal' },{ id: 21, text: "当任务非常枯燥时，我能依靠强大的意志力来激励自己完成。", intelligenceKey: 'intrapersonal' },{ id: 22, text: "我更喜欢自己设定目标和衡量标准，而不是盲目跟随大众。", intelligenceKey: 'intrapersonal' },{ id: 23, text: "在做出重大决定前，我通常会花很长时间独处，权衡各种利弊。", intelligenceKey: 'intrapersonal' },{ id: 24, text: "我能把失败视为一次有价值的学习经验，而不是终结。", intelligenceKey: 'intrapersonal' },
+        { id: 25, text: "当我与人交谈时，我能从对方的肢体语言和眼神中捕捉到很多未说出口的信息。", intelligenceKey: 'interpersonal' },{ id: 26, text: "在团队中，我通常是那个能让所有人感到舒适、并凝聚共识的人。", intelligenceKey: 'interpersonal' },{ id: 27, text: "我能根据不同人的性格特点，调整自己的沟通方式。", intelligenceKey: 'interpersonal' },{ id: 28, text: "我喜欢组织活动或聚会，并擅长让参与者都感到开心。", intelligenceKey: 'interpersonal' },{ id: 29, text: "人们通常会主动找我倾诉，因为他们知道我会耐心倾听并给出公正的意见。", intelligenceKey: 'interpersonal' },{ id: 30, text: "在初次见面的场合，我能很快地融入进去，并与陌生人建立联系。", intelligenceKey: 'interpersonal' },
+        { id: 31, text: "我可以通过简单的观察和模仿，快速学会一个新的体育动作或舞蹈动作。", intelligenceKey: 'body_kine' },{ id: 32, text: "我喜欢用身体来表达情绪，比如做手势、跳舞或演戏。", intelligenceKey: 'body_kine' },{ id: 33, text: "我的平衡感和反应速度很好，在运动中很少受伤。", intelligenceKey: 'body_kine' },{ id: 34, text: "在学习新技能时（如修理、烹饪），我更喜欢动手操作，而不是阅读说明书。", intelligenceKey: 'body_kine' },{ id: 35, text: "即使是很小的工具或物品，我也能精确地用手指进行操作。", intelligenceKey: 'body_kine' },{ id: 36, text: "当我感到焦虑或压力时，通过跑步、散步等身体活动能有效缓解。", intelligenceKey: 'body_kine' },
+        { id: 37, text: "我能听出歌曲中走音或节奏不准的地方，即使是很小的偏差。", intelligenceKey: 'music' },{ id: 38, text: "我经常在脑海中听到音乐，甚至可以自己创作或哼出旋律。", intelligenceKey: 'music' },{ id: 39, text: "在听音乐时，我能立即感受到歌曲想要表达的意境和情绪。", intelligenceKey: 'music' },{ id: 40, text: "我喜欢跟着收音机里的广告或背景音乐打拍子或即兴合唱。", intelligenceKey: 'music' },{ id: 41, text: "我能分辨不同乐器（如小提琴、中提琴）发出的细微音色差别。", intelligenceKey: 'music' },{ id: 42, text: "在嘈杂的环境中，我能专注于音乐或某个特定的声音，而不受干扰。", intelligenceKey: 'music' },
+        { id: 43, text: "我喜欢探究天气、植物和动物的习性，并能记住大量相关的知识。", intelligenceKey: 'nature' },{ id: 44, text: "即使在城市里，我也会关注树木、花草和昆虫的生长变化。", intelligenceKey: 'nature' },{ id: 45, text: "我能根据环境的细微变化（如气味、光线），判断时间或季节的转变。", intelligenceKey: 'nature' },{ id: 46, text: "对我来说，园艺、农作或户外露营是放松身心、获得平静的最佳方式。", intelligenceKey: 'nature' },{ id: 47, text: "我喜欢收集和整理物品，并根据它们的特点进行系统性的分类。", intelligenceKey: 'nature' },{ id: 48, text: "当我看到环境被破坏时，会比看到其他不公平现象更感到愤怒和担忧。", intelligenceKey: 'nature' },
+        { id: 49, text: "当遇到问题时，我总能想到 '如果换一种方式呢？'，并提出别人想不到的创新解决方案。", intelligenceKey: 'creative' },{ id: 50, text: "我喜欢将两个不相关的事物联系起来，创造出新的概念或笑话。", intelligenceKey: 'creative' },{ id: 51, text: "我喜欢在白日梦或幻想中构建出另一个世界或故事。", intelligenceKey: 'creative' },{ id: 52, text: "我倾向于自己动手制作或改造现有的东西，而不是直接购买成品。", intelligenceKey: 'creative' },{ id: 53, text: "我不害怕犯错，因为我知道错误是通往新发现的必经之路。", intelligenceKey: 'creative' },{ id: 54, text: "我经常在艺术、写作或工作中提出打破常规的想法，即使它们有点冒险。", intelligenceKey: 'creative' },
+        { id: 55, text: "在选择商品或服装时，颜色、形式和设计对我来说比实用性更重要。", intelligenceKey: 'aesthetic' },{ id: 56, text: "我能很快看出海报、网页或房间布局中的不协调之处（如色彩冲突、不对称）。", intelligenceKey: 'aesthetic' },{ id: 57, text: "我喜欢参观画展、设计展，并能对艺术品的风格和历史背景产生兴趣。", intelligenceKey: 'aesthetic' },{ id: 58, text: "我非常注重个人空间的布置和装饰，力求达到一种和谐的美感。", intelligenceKey: 'aesthetic' },{ id: 59, text: "我愿意花费额外的时间和精力，让我的工作成果或报告看起来更美观、更精致。", intelligenceKey: 'aesthetic' },{ id: 60, text: "我能感知到不同材质（如木材、金属、丝绸）的独特质感和美。", intelligenceKey: 'aesthetic' }
+    ];
+    
+    const TOTAL_QUESTIONS = QUIZ_QUESTIONS.length; 
+    const QUESTIONS_PER_PAGE = 1; 
+    const TOTAL_PAGES = TOTAL_QUESTIONS; 
+
+    let currentPage = 1;
+    let answers = {}; 
+
+
+    // ==================== 2. 问卷页面渲染和交互逻辑 (保持不变) ====================
+    function renderQuizPage() {
+        let html = `<h1>天赋测试问卷</h1><form id="quizForm">`;
+        
+        html += `<div id="progress-wrap">
+                    <span id="progress-text">进度：0/${TOTAL_QUESTIONS}</span>
+                    <div id="progressBar"><div style="width: 0%;"></div></div>
+                </div>`;
+
+        for (let page = 1; page <= TOTAL_PAGES; page++) {
+            const display = page === 1 ? 'block' : 'none';
+            html += `<div class="question-page" id="page-${page}" style="display: ${display};">`;
+            
+            const q = QUIZ_QUESTIONS[page - 1]; 
+            
+            html += `<h2>问题 ${page} / ${TOTAL_QUESTIONS}</h2>`; 
+
+            html += `
+                <div class="question-block" data-intelligence="${q.intelligenceKey}">
+                    <p>${q.text}</p>
+                    <div class="options">
+                        <label onclick="selectOption(this)"><input type="radio" name="q${q.id}" value="5"> <span>完全同意</span></label>
+                        <label onclick="selectOption(this)"><input type="radio" name="q${q.id}" value="4"> <span>比较同意</span></label>
+                        <label onclick="selectOption(this)"><input type="radio" name="q${q.id}" value="3"> <span>一般</span></label>
+                        <label onclick="selectOption(this)"><input type="radio" name="q${q.id}" value="2"> <span>不太同意</span></label>
+                        <label onclick="selectOption(this)"><input type="radio" name="q${q.id}" value="1"> <span>完全不同意</span></label>
+                    </div>
+                </div>
+            `;
+
+            html += `<div style="text-align: right; margin-top: 20px;">`;
+            if (page > 1) {
+                html += `<button type="button" onclick="changePage(${page}, -1)" style="margin-right: 10px;">上一题</button>`;
+            }
+            if (page < TOTAL_PAGES) {
+                html += `<button type="button" onclick="changePage(${page}, 1)">下一题</button>`;
+            } else {
+                html += `<button type="submit" id="submitBtn">查看结果</button>`;
+            }
+            html += `</div></div>`;
+        }
+        
+        html += `</form>`;
+                
+        document.getElementById('mainContainer').innerHTML = html;
+        attachFormSubmit();
+    }
+    
+    function selectOption(selectedLabel) {
+        const questionName = selectedLabel.querySelector('input').name;
+        document.querySelectorAll(`input[name="${questionName}"]`).forEach(input => {
+            input.parentElement.classList.remove('selected');
+        });
+        selectedLabel.classList.add('selected');
+        selectedLabel.querySelector('input').checked = true;
+        savePageAnswers(currentPage);
+    }
+
+    function validatePage(pageNumber) {
+        const questionId = pageNumber;
+        if (!document.querySelector(`input[name="q${questionId}"]:checked`)) {
+            return false;
+        }
+        return true;
+    }
+    
+    function savePageAnswers(pageNumber) {
+        const questionId = pageNumber;
+        const selected = document.querySelector(`input[name="q${questionId}"]:checked`);
+        if (selected) {
+            answers[`q${questionId}`] = selected.value;
+        }
+        updateProgress();
+    }
+    
+    function changePage(current, direction) {
+        const newPage = current + direction;
+        
+        if (direction > 0) {
+            if (!validatePage(current)) {
+                alert("请回答当前问题才能继续。");
+                return;
+            }
+        }
+        
+        savePageAnswers(current);
+        
+        if (newPage >= 1 && newPage <= TOTAL_PAGES) {
+            document.getElementById(`page-${current}`).style.display = 'none';
+            document.getElementById(`page-${newPage}`).style.display = 'block';
+            currentPage = newPage;
+        }
+    }
+
+    function updateProgress() {
+        const answeredCount = Object.keys(answers).length;
+        document.getElementById('progress-text').textContent = `进度：${answeredCount}/${TOTAL_QUESTIONS}`;
+        const percentage = (answeredCount / TOTAL_QUESTIONS) * 100;
+        document.querySelector('#progressBar div').style.width = `${percentage}%`;
+    }
+
+    function attachFormSubmit() {
+        document.getElementById('quizForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+            
+            if (!validatePage(TOTAL_PAGES)) {
+                alert("请回答完最后一个问题。");
+                return;
+            }
+            savePageAnswers(TOTAL_PAGES); 
+
+            const finalScores = calculateFinalScores();
+            localStorage.setItem('talentResults', JSON.stringify(finalScores));
+            
+            renderResultPage(finalScores);
+        });
+    }
+
+    function calculateFinalScores() {
+        let scores = {};
+        INTELLIGENCES.forEach(int => scores[int.key] = 0);
+
+        QUIZ_QUESTIONS.forEach(question => {
+            const answerKey = `q${question.id}`;
+            const score = parseInt(answers[answerKey], 10);
+            const intelligenceKey = question.intelligenceKey;
+            
+            if (!isNaN(score) && scores.hasOwnProperty(intelligenceKey)) {
+                scores[intelligenceKey] += score;
+            }
+        });
+        return scores;
+    }
+
+    // ==================== 3. 结果页面渲染和分析逻辑 ====================
+
+    function renderResultPage(finalScores) {
+        const sortedAnalysis = analyzeTalentScores(finalScores);
+        const topTalents = sortedAnalysis.slice(0, 3);
+        const weakTalents = sortedAnalysis.filter(item => item.percentage < 0.50);
+
+        // --- 核心 HTML 结构调整为指定顺序 ---
+        document.getElementById('mainContainer').innerHTML = `
+            <div id="resultContainer">
+                <h1>恭喜完成测试！</h1>
+                <p id="summaryBlock" class="highlight-summary"></p>
+                
+                <section class="radar-chart-section">
+                    <h2>天赋能力图 (满分 30 分)</h2>
+                    <div class="chart-container">
+                        <canvas id="talentRadarChart"></canvas>
+                    </div>
+                    <p style="text-align: center; font-style: italic; color: #555;">
+                        <b>提示：</b>分数越靠近图表外圈，该天赋越突出。
+                    </p>
+                </section>
+                
+                <hr style="margin: 30px 0; border-top: 1px dashed #eee;">
+
+                <section class="score-details-section">
+                    <h2>各项天赋分值 (按得分高低排序)</h2>
+                    <div id="scoreListContainer"></div>
+                </section>
+                
+                <hr style="margin: 30px 0; border-top: 1px dashed #eee;">
+
+                <section class="achievement-header">
+                    <h2>您的三大核心天赋</h2>
+                    <div class="top-talents-badges">
+                        <div class="badges-row">
+                            ${topTalents.map(t => 
+                                `<span class="talent-badge">${t.name}</span>`
+                            ).join('')}
+                        </div>
+                    </div>
+                </section>
+                
+                <hr style="margin: 30px 0; border-top: 1px dashed #eee;">
+
+                <section class="detailed-analysis">
+                    <h2>🔍 优势天赋的深度解读</h2>
+                    <div id="detailedAnalysisBlock"></div>
+                </section>
+                
+                <hr style="margin: 30px 0; border-top: 1px dashed #eee;">
+
+                <section class="career-advice-section">
+                    <h2>💡 应用与发展方向</h2>
+                    <div id="adviceBlock"></div>
+                </section>
+            </div>
+        `;
+        // --- 核心 HTML 结构调整结束 ---
+
+        // 渲染所有结果部分
+        document.getElementById('summaryBlock').innerHTML = generateSummaryText(sortedAnalysis);
+        document.getElementById('detailedAnalysisBlock').innerHTML = generateDetailedAnalysis(topTalents);
+        document.getElementById('adviceBlock').innerHTML = generateCareerAdvice(sortedAnalysis, weakTalents);
+        renderRadarChart(finalScores);
+        renderScoreList(sortedAnalysis);
+    }
+    
+    function analyzeTalentScores(finalScores) {
+        const analysis = [];
+        INTELLIGENCES.forEach(int => {
+            const score = finalScores[int.key];
+            const maxScore = int.maxScore;
+            const percentage = (score / maxScore); 
+
+            let level = '不太擅长';
+            if (percentage >= 0.85) {
+                level = '非常擅长';
+            } else if (percentage >= 0.70) {
+                level = '有些擅长';
+            } else if (percentage >= 0.50) {
+                level = '一般';
+            }
+            
+            analysis.push({
+                name: int.name.split('. ')[1],
+                score: score,
+                percentage: percentage,
+                level: level,
+                key: int.key,
+                prefix: int.name.split('. ')[0]
+            });
+        });
+
+        analysis.sort((a, b) => b.score - a.score); 
+        return analysis;
+    }
+
+    // 总结文本表述连贯性改进
+    function generateSummaryText(sortedAnalysis) {
+        const strongTalents = sortedAnalysis
+            .filter(item => item.percentage >= 0.70)
+            .slice(0, 3) 
+            .map(item => item.name);
+
+        const weakTalents = sortedAnalysis
+            .filter(item => item.percentage < 0.50)
+            .slice(-3)
+            .map(item => item.name);
+            
+        let summary = '根据您的测试结果，';
+        
+        if (strongTalents.length >= 3) {
+            summary += `您最具天赋的是 <b>${strongTalents.join('、')}</b>，这些是您未来发展的核心优势。`;
+        } else if (strongTalents.length > 0) {
+             summary += `您的优势集中在 <b>${strongTalents.join('、')}</b> 等天赋。`;
+        } else {
+            summary += `您的各项天赋<b>均衡发展</b>。`;
+        }
+        
+        if (weakTalents.length > 0) {
+            summary += `同时，<b>${weakTalents.join('、')}</b> 可能是您未来需要关注和提升的方向。`;
+        }
+
+        return summary;
+    }
+
+    // 生成优势天赋的详细解读 (增加名人)
+    function generateDetailedAnalysis(topTalents) {
+        let html = '';
+        topTalents.forEach(talent => {
+            let description = '';
+            let example = '';
+            let celebrity = '';
+
+            if (talent.key === 'language') {
+                description = '您拥有优秀的文字驾驭能力和口头表达技巧，是天生的故事讲述者和信息传播者。您的思维由词汇和逻辑驱动，擅长学习、记忆和说服。';
+                example = '作家、记者、律师、编辑、公关。';
+                celebrity = '金庸、奥普拉·温弗瑞';
+            } else if (talent.key === 'logic_math') {
+                description = '您具备强大的抽象推理能力，擅长模式识别、数据分析和解决复杂难题。您的思维严谨且系统化，是优秀的策略制定者。';
+                example = '数据科学家、软件工程师、金融分析师、系统架构师。';
+                celebrity = '爱因斯坦、比尔·盖茨';
+            } else if (talent.key === 'spatial') {
+                description = '您对形状、空间关系和三维世界有超凡的感知力。您能在脑海中轻松转换视角和设计结构，方向感极强。';
+                example = '建筑师、室内设计师、机械工程师、摄影师、制图师。';
+                celebrity = '达芬奇、贝聿铭';
+            } else if (talent.key === 'intrapersonal') {
+                description = '您拥有深刻的自我洞察力，能准确理解自己的情绪、动机和目标。您的内心世界强大且独立，能够自我激励并快速反思成长。';
+                example = '哲学家、独立研究员、心理咨询师、高端策略师。';
+                celebrity = '佛陀、弗洛伊德';
+            } else if (talent.key === 'interpersonal') {
+                description = '您擅长理解他人的感受和意图，具备出色的沟通协调能力。您是团队中的粘合剂和领导者，能够有效激励他人。';
+                example = 'HR经理、销售主管、教师、外交官、项目经理。';
+                celebrity = '马云、甘地';
+            } else if (talent.key === 'body_kine') {
+                description = '您的身体控制力、协调性和手眼配合能力极佳。您通过实践和运动来学习，是优秀的动手实践者。';
+                example = '职业运动员、舞蹈家、外科医生、精密技师、表演者。';
+                celebrity = '李小龙、迈克尔·乔丹';
+            } else if (talent.key === 'music') {
+                description = '您对声音、节奏和音调极度敏感，能够通过音乐表达和感知复杂的情绪。您拥有出色的听觉记忆力。';
+                example = '音乐家、作曲家、音效设计师、音乐治疗师。';
+                celebrity = '莫扎特、周杰伦';
+            } else if (talent.key === 'nature') {
+                description = '您对自然环境、生物、气候等有天生的好奇心和观察力，擅长分类和辨别模式。您是天生的生态学家。';
+                example = '生物学家、环保学家、农学家、地质学家、兽医。';
+                celebrity = '达尔文、珍·古道尔';
+            } else if (talent.key === 'creative') {
+                description = '您是天生的创新者，能够跳出框架思考，将看似不相关的想法联系起来，提出独特的解决方案。';
+                example = '发明家、创业家、产品设计师、艺术指导。';
+                celebrity = '乔布斯、莱昂纳多·达·芬奇';
+            } else if (talent.key === 'aesthetic') {
+                description = '您拥有敏锐的视觉感知力和对色彩、形式、比例的独特品味。您追求精致和美感，注重细节。';
+                example = '平面设计师、时尚买手、艺术评论家、室内设计师。';
+                celebrity = '可可·香奈儿、安迪·沃霍尔';
+            }
+
+            html += `
+                <div class="analysis-card strong">
+                    <h4>${talent.name}：您的天赋特性</h4>
+                    <p>${description}</p>
+                    <p><b>代表人物：</b>${celebrity}</p>
+                    <p style="font-style: italic;"><b>潜在职业：</b>${example}</p>
+                </div>
+            `;
+        });
+        return html;
+    }
+
+
+    // 最终修正：确保应用发展方向和弱势建议能完整显示
+    function generateCareerAdvice(sortedAnalysis, weakTalents) {
+        const topKeys = sortedAnalysis.slice(0, 3).map(item => item.key);
+        let careerHTML = "<div class='advice-box'>"; // 开始主盒子
+
+        // --- 应用发展方向部分 ---
+        careerHTML += `<h3 style="text-align: left;">您最可能获得成就的领域分析</h3><p style="margin-bottom: 15px;">您的天赋分析结果显示，您具备独特的复合优势，因此您在以下领域最可能获得显著成就：</p><ul>`;
+
+        let hasCompositeAdvantage = false;
+
+        // 复合优势建议
+        if (topKeys.includes('interpersonal') && topKeys.includes('language')) {
+             careerHTML += `<li><b>沟通影响力：</b>您将强大的<b>语言表达</b>能力与<b>人际洞察</b>力结合，这使您在复杂的沟通情境中能够精确传达信息并有效影响他人。您是天生的领导者和协调者，在公关、谈判、高级顾问等领域将大放异彩。</li>`;
+             hasCompositeAdvantage = true;
+        } 
+        if (topKeys.includes('logic_math') && topKeys.includes('creative')) {
+             careerHTML += `<li><b>创新执行力：</b>您能将天马行空的<b>创造性思维</b>转化为可执行的<b>逻辑和技术方案</b>。这种稀有的能力是成为优秀<b>产品经理、技术架构师或金融建模师</b>的关键。</li>`;
+             hasCompositeAdvantage = true;
+        } 
+        if (topKeys.includes('body_kine') && topKeys.includes('spatial')) {
+             careerHTML += `<li><b>手脑一体化：</b>您的<b>身体控制</b>能力与<b>空间想象力</b>完美结合，这在需要高度精确性的领域，如<b>精密仪器操作、高级工匠或外科手术</b>中，是不可替代的优势。</li>`;
+             hasCompositeAdvantage = true;
+        }
+        if (topKeys.includes('intrapersonal') && topKeys.includes('creative')) {
+             careerHTML += `<li><b>独立思考者：</b>强大的<b>自我驱动</b>和<b>创新力</b>结合，使您适合作为<b>独立顾问或高端策略师</b>，能够主导项目的方向。</li>`;
+             hasCompositeAdvantage = true;
+        }
+        if (!hasCompositeAdvantage) {
+             careerHTML += `<li><b>均衡发展：</b>您的核心优势分布均衡。请根据您的个人兴趣和价值观，选择一个领域深入发展，成就将不可限量。</li>`;
+        }
+        careerHTML += `</ul>`; // 结束复合优势列表
+
+        // --- 待提升的挑战区域 ---
+        if (weakTalents.length > 0) {
+            careerHTML += `<h3 style="color: #e74c3c; margin-top: 30px; text-align: left;">📉 待提升的挑战区域</h3><div class="weak-advice">`;
+            careerHTML += `<p>挑战是成长的催化剂。针对您得分相对较低的领域，这里有几条具体的行动建议，帮助您平衡发展，发掘新的可能性：</p>`;
+            weakTalents.forEach(talent => {
+                 let tip1 = '';
+                 let tip2 = '';
+
+                 if (talent.key === 'logic_math') { tip1 = '<b>提高逻辑思维：</b>不如花15分钟尝试解答数独或逻辑推理小游戏。'; tip2 = '可以尝试学习基础的编程逻辑（如Python入门），感受系统化思维的乐趣。'; }
+                 else if (talent.key === 'interpersonal') { tip1 = '<b>增强社交敏感度：</b>试着主动向同事或朋友提问3个以上开放式问题，只练习倾听，不急于表达自己的看法。'; tip2 = '尝试组织一次小型聚会或活动，锻炼你的协调和组织能力。'; }
+                 else if (talent.key === 'body_kine') { tip1 = '<b>增强身体控制：</b>不如从一项需要精确控制的爱好开始，比如瑜伽、模型制作或学习一套简单的烹饪技巧。'; tip2 = '每天进行10分钟平衡训练，如单腿站立，提升本体感受。'; }
+                 else if (talent.key === 'music') { tip1 = '<b>培养听觉敏感度：</b>我们建议你多听纯音乐，尝试分辨其中的不同乐器和节奏，培养听觉敏感度。'; tip2 = '可以尝试学习一种简单的乐器，如尤克里里，直接感受音乐结构。'; }
+                 else if (talent.key === 'language') { tip1 = '<b>丰富表达：</b>每天记录下5个新词汇或优美句子，并尝试在日常对话中使用它们。'; tip2 = '练习即兴演讲，哪怕只是对着镜子，提高口头表达的流利度和自信。'; }
+                 else if (talent.key === 'nature') { tip1 = '<b>关注环境：</b>多走进自然，尝试识别你周围的3种植物或鸟类，重新连接你与环境的感知。'; tip2 = '开始尝试一项园艺或养宠物，以实践方式学习生命的规律。'; }
+                 else if (talent.key === 'creative') { tip1 = '<b>激发创新：</b>每天给一个熟悉的物品想出三种新的用途，打破思维定势。'; tip2 = '尝试用不同的媒介（如绘画、泥塑）来表达一个想法。'; }
+                 else if (talent.key === 'aesthetic') { tip1 = '<b>提升鉴赏力：</b>定期参观艺术展或设计展，并尝试用自己的语言描述出你最喜欢作品的颜色和构图。'; tip2 = '优化你的工作空间或桌面摆设，专注于色彩和形式的和谐。'; }
+                 else if (talent.key === 'intrapersonal') { tip1 = '<b>强化自我认知：</b>每天进行5分钟的冥想或反思日记，记录自己的情绪波动和背后的原因。'; tip2 = '尝试阅读一本心理学或哲学书籍，帮助你更系统地理解自己。'; }
+
+
+                 careerHTML += `<p><b>${talent.name}：</b> ${tip1} ${tip2}</p>`;
+            });
+            careerHTML += `</div>`; // 结束弱势建议区域
+        }
+        
+        careerHTML += "</div>"; // 结束主盒子
+        return careerHTML;
+    }
+
+
+    // (其他辅助函数保持不变)
+    function renderRadarChart(finalScores) {
+        const labels = INTELLIGENCES.map(item => item.name); 
+        const dataValues = INTELLIGENCES.map(item => finalScores[item.key]);
+        const maxScore = INTELLIGENCES[0].maxScore;
+        const data = {
+            labels: labels,
+            datasets: [{
+                label: '天赋得分',
+                data: dataValues,
+                backgroundColor: 'rgba(93, 63, 106, 0.3)',
+                borderColor: '#5d3f6a',
+                pointBackgroundColor: '#5d3f6a',
+                borderWidth: 2,
+                tension: 0.4
+            }]
+        };
+        const options = {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: {
+                r: {
+                    angleLines: { display: true, color: '#ddd' },
+                    grid: { color: '#eee' },
+                    suggestedMin: 0,
+                    suggestedMax: maxScore,
+                    pointLabels: { 
+                        font: { size: 12 }, 
+                        color: '#333',
+                    },
+                    ticks: {
+                        stepSize: maxScore / 5,
+                        display: false 
+                    }
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: { 
+                    callbacks: { 
+                        label: (context) => `${context.label}: ${context.raw}分` 
+                    } 
+                }
+            }
+        };
+        new Chart(
+            document.getElementById('talentRadarChart'),
+            { type: 'radar', data: data, options: options }
+        );
+    }
+
+    function renderScoreList(sortedAnalysis) {
+        const container = document.getElementById('scoreListContainer');
+        let html = '';
+        sortedAnalysis.forEach(item => {
+            const percentageWidth = (item.percentage * 100).toFixed(0);
+            html += `
+                <div class="talent-row">
+                    <span class="talent-name">${item.prefix}. ${item.name}:</span>
+                    <span class="talent-score">${item.score}分</span>
+                    <div class="progress-bar-wrap">
+                        <div class="progress-bar-inner" style="width: ${percentageWidth}%;"></div>
+                    </div>
+                    <span class="talent-level">${item.level}</span>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+
+    // ==================== 4. 初始化 ====================
+    document.addEventListener('DOMContentLoaded', () => {
+        renderQuizPage();
+    });
+
+</script>
+</body>
+</html>
